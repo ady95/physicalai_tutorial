@@ -12,6 +12,10 @@
 실행:
     MUJOCO_GL=egl python ch09/eval_llm_multicolor.py --layouts 20 --perception state
     MUJOCO_GL=egl python ch09/eval_llm_multicolor.py --layouts 20 --perception camera
+    MUJOCO_GL=egl python ch09/eval_llm_multicolor.py --layouts 1 --video   # 첫 배치·초록만 영상으로
+
+--video 는 8-1 의 eval_multicolor.py 와 같은 조건(첫 배치, 초록)으로 한 episode 를 녹화한다.
+같은 seed 를 쓰므로 두 영상의 블록 배치가 같다. SmolVLA 와 LLM Planner 를 나란히 보려는 것이다.
 """
 
 import argparse
@@ -34,9 +38,10 @@ BOX = (0.05, 0.22)
 MOVED = 0.01          # 1 cm 넘게 움직인 블록을 "건드린 블록"으로 본다
 
 
-def run_episode(client, layout, color, perception="state", max_steps=30, verbose=False):
+def run_episode(client, layout, color, perception="state", max_steps=30, verbose=False,
+                video=False, out=None):
     red, green, yellow = layout
-    robot = SO101Sim(cube_pos=red, box_pos=BOX, render=False, camera="fixed",
+    robot = SO101Sim(cube_pos=red, box_pos=BOX, render=video, camera="fixed",
                      extra_cubes=[("green", green), ("yellow", yellow)])
     cam = SimCamera(robot.model, "top", 320, 240) if perception in ("color", "camera") else None
     tools = RobotTools(robot, colors=COLORS, perception=perception, cam=cam)
@@ -66,6 +71,8 @@ def run_episode(client, layout, color, perception="state", max_steps=30, verbose
 
     if cam is not None:
         cam.close()
+    if video and out:
+        robot.save_video(out)
     robot.close()
     return rec
 
@@ -78,6 +85,8 @@ def main():
     ap.add_argument("--max-steps", type=int, default=30)
     ap.add_argument("--model", default=None)
     ap.add_argument("--trace", default="outputs/traces/ch09_multicolor.json")
+    ap.add_argument("--video", action="store_true", help="첫 배치의 초록 episode 를 영상으로 저장 (8-1 과 같은 조건)")
+    ap.add_argument("--out", default="outputs/ch09_multicolor.mp4")
     args = ap.parse_args()
 
     if args.layouts < 1:
@@ -92,7 +101,8 @@ def main():
     for i in range(args.layouts):
         layout = random_layout(rng)                      # 8-1과 같은 배치 생성기
         for color in COLORS:
-            rec = run_episode(client, layout, color, args.perception, args.max_steps)
+            rec = run_episode(client, layout, color, args.perception, args.max_steps,
+                              video=(args.video and i == 0 and color == "green"), out=args.out)
             # trace 파일이 커지지 않게 대화 전문은 앞 6개만 남긴다.
             # 다만 실패·오답은 원인을 봐야 하므로 전부 남긴다 (4차 검수 #24).
             if len(records) >= 6 and rec["result"] == "성공":
