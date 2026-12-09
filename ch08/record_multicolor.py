@@ -72,6 +72,9 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--top-camera", default="top", help="위 카메라 이름 (top 또는 top_zoom)")
     ap.add_argument("--overwrite", action="store_true", help="--root 폴더가 이미 있으면 지우고 새로 기록")
+    ap.add_argument("--layout-repeat", type=int, default=1,
+                    help="같은 배치를 몇 episode 연속으로 쓸지. 3 이면 한 배치에서 red/green/yellow 를 "
+                         "모두 시연해 문장만 다른 대조쌍이 생긴다 (8-1-1 3단계의 가설 검증용)")
     args = ap.parse_args()
     prepare_root(args.root, args.overwrite)
 
@@ -87,9 +90,11 @@ def main():
                                     root=args.root, robot_type="so101_sim", use_videos=True)
     rng = np.random.default_rng(args.seed)
     t0, saved, failed = time.time(), {c: 0 for c in COLORS}, 0
+    layout = None
     for ep in range(args.episodes):
         color = COLORS[ep % 3]
-        layout = random_layout(rng)
+        if ep % args.layout_repeat == 0:
+            layout = random_layout(rng)
         robot = make_robot(layout, dataset=dataset, task=TASK_FMT.format(color=color), top_camera=args.top_camera)
         ok = scripted_pick_color(robot, color)
         n = robot.n_recorded
